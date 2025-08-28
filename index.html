@@ -1,0 +1,457 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>99 Nights — Web Demo</title>
+<style>
+  :root{
+    --bg-day:#bfe9ff;
+    --bg-night:#0b1533;
+    --panel-bg: rgba(10,10,10,0.7);
+    --accent:#ffd34b;
+    --accent-2:#ff4040;
+    --text:#ffffff;
+    --muted: #d0d0d0;
+    font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+  }
+  html,body{height:100%;margin:0;background:var(--bg-day);transition:background 1s;}
+  .game {
+    height:100vh; display:flex; flex-direction:column;
+  }
+  .hud {
+    display:flex; justify-content:space-between; align-items:center; padding:12px;
+    gap:12px;
+  }
+  .panel { background:var(--panel-bg); color:var(--text); padding:10px 12px; border-radius:8px; min-width:140px;}
+  .stats { display:flex; gap:12px; align-items:center;}
+  .btn { background:linear-gradient(180deg,#444,#222); color:var(--text); border:none; padding:8px 12px; border-radius:8px; cursor:pointer;}
+  .btn.secondary{ background:transparent; border:1px solid rgba(255,255,255,0.08);}
+  .playfield {
+    flex:1; margin:12px; border-radius:12px; overflow:hidden; position:relative;
+    box-shadow:0 10px 30px rgba(0,0,0,0.35);
+    background: linear-gradient(180deg, rgba(255,255,255,0.05), rgba(0,0,0,0.06));
+  }
+  .play-area {
+    position:absolute; inset:0; display:block;
+  }
+  .coin {
+    position:absolute; width:28px; height:28px; border-radius:50%;
+    background: radial-gradient(circle at 30% 30%, #fff9d6 0%, #ffd34b 30%, #e8b800 60%, #b58000 100%);
+    box-shadow: 0 4px 8px rgba(0,0,0,0.35);
+    display:flex; align-items:center; justify-content:center; font-weight:700; color:#3b2b00; cursor:pointer;
+    user-select:none;
+  }
+  .campfire {
+    position:absolute; width:120px; height:120px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+    left:calc(50% - 60px); top:calc(50% - 60px);
+    background: radial-gradient(circle at 40% 40%, rgba(255,140,0,0.15), rgba(0,0,0,0.05));
+    border: 2px dashed rgba(255,255,255,0.06);
+  }
+  .campfire .pit{
+    width:60px;height:60px;border-radius:50%; background:linear-gradient(180deg,#4b2700,#2a1200);box-shadow: inset 0 -6px 10px rgba(0,0,0,0.6);
+  }
+  .fire {
+    position:absolute; width:22px; height:32px; left:50%; transform:translateX(-50%); top:45%;
+    background: radial-gradient(circle at 60% 30%, #fff7cc 0%, #ff9b2b 40%, #ff3b3b 70%);
+    border-radius:40% 40% 50% 50%;
+    filter: drop-shadow(0 6px 8px rgba(255,80,20,0.25));
+    animation: flicker 0.35s infinite alternate;
+  }
+  @keyframes flicker { from { transform: translateX(-50%) translateY(0) scale(1);} to { transform: translateX(-50%) translateY(-4px) scale(1.04);} }
+  .night-overlay {
+    pointer-events:none; position:absolute; inset:0; background:linear-gradient(180deg, rgba(0,8,20,0.45), rgba(0,0,0,0.65)); opacity:0; transition:opacity 1s;
+  }
+  .hud .controls{display:flex; gap:8px; align-items:center;}
+  .shop-modal{
+    position:fixed; left:50%; top:50%; transform:translate(-50%,-50%); width:420px; max-width:92%;
+    background:linear-gradient(180deg,#101826,#071028); color:var(--text); border-radius:12px; padding:12px; box-shadow:0 20px 60px rgba(0,0,0,0.6);
+    display:none; z-index:40;
+  }
+  .shop-item{display:flex; justify-content:space-between; align-items:center; padding:8px; border-radius:8px; margin-bottom:6px; background:rgba(255,255,255,0.02)}
+  .notif { position:fixed; right:16px; bottom:16px; display:flex; flex-direction:column; gap:8px; z-index:60; }
+  .toast{ background:rgba(0,0,0,0.6); color:#fff; padding:8px 12px; border-radius:8px; box-shadow:0 6px 18px rgba(0,0,0,0.4); min-width:220px}
+  .progress { height:8px; width:260px; background:rgba(255,255,255,0.06); border-radius:8px; overflow:hidden;}
+  .progress .bar { height:100%; width:0%; background:linear-gradient(90deg,var(--accent),#ff9b2b); transition:width 0.2s linear;}
+  .top-left { display:flex; gap:10px; align-items:center;}
+  .owned-tag { font-size:11px; color:var(--muted); margin-left:8px;}
+  .trail {
+    position:absolute; width:6px; height:6px; border-radius:50%; background:rgba(255,64,64,0.9);
+    filter: blur(2px); pointer-events:none; opacity:0.9;
+  }
+  .campfire-skin { display:inline-block; margin-left:8px; padding:6px 8px; background:linear-gradient(180deg,#3b1a00,#1e0a00); border-radius:6px; color:#ffd6a6; font-weight:600; font-size:12px;}
+  footer { color:var(--muted); font-size:12px; padding:8px 12px; text-align:center; }
+  @media (max-width:520px) { .progress{ width:160px; } .panel{min-width:100px;} .hud{flex-direction:column; align-items:flex-start; gap:8px;} }
+</style>
+</head>
+<body>
+<div class="game" id="gameRoot">
+  <div class="hud">
+    <div class="top-left">
+      <div class="panel stats">
+        <div style="display:flex;flex-direction:column">
+          <div style="font-weight:700">99 Nights — Forest Demo</div>
+          <div style="font-size:12px;color:var(--muted)">Simulated single-player</div>
+        </div>
+      </div>
+      <div class="panel">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <div id="coinDisplay">Coins: 0</div>
+          <div class="progress" title="Day/Night progress">
+            <div class="bar" id="cycleBar"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel" style="display:flex;align-items:center;gap:8px">
+      <div id="nightDisplay">Night: 0</div>
+      <div class="owned-tag" id="nightsSurvivedTag">Survived: 0</div>
+    </div>
+
+    <div class="controls">
+      <button class="btn" id="shopBtn">Shop</button>
+      <button class="btn secondary" id="dailyBtn">Daily</button>
+      <button class="btn" id="sleepBtn">Sleep (Campfire)</button>
+    </div>
+  </div>
+
+  <div class="playfield" id="playfield">
+    <div class="play-area" id="playArea"></div>
+    <div class="campfire" id="campfire" title="Campfire safe zone (click Sleep while near)"><div class="pit"></div><div class="fire"></div></div>
+    <div class="night-overlay" id="nightOverlay"></div>
+  </div>
+
+  <div class="shop-modal" id="shopModal">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+      <div style="font-weight:800;color:var(--accent)">Shop</div>
+      <button class="btn secondary" id="closeShop">Close</button>
+    </div>
+    <div id="shopItems"></div>
+  </div>
+
+  <div class="notif" id="notifArea"></div>
+
+  <footer>Tips: Click gold coins to collect. Sleep at the campfire to skip most of the night.</footer>
+</div>
+
+<script>
+(function(){
+  // ---------- CONFIG ----------
+  const CONFIG = {
+    CURRENCY_NAME: "Coins",
+    STARTING_COINS: 100,
+    DAY_LENGTH_SECONDS: 40,        // full cycle length (day + night)
+    NIGHT_FRACTION: 0.45,         // fraction of cycle that's night
+    DAILY_AMOUNT: 50,
+    DAILY_COOLDOWN_HOURS: 20,
+    COIN_SPAWN: { enabled:true, value:5, maxCoins:20, minInterval:1.5, maxInterval:4.5, lifetime:40 },
+    CAMPFIRE_RADIUS: 100, // pixels inside play area (visual radius)
+    ENEMY: { enabled:false },
+    SHOP: [
+      { id:"speed_boost", label:"Speed Boost", price:150, grant:"SpeedBoost" },
+      { id:"red_trail", label:"Red Trail", price:75, grant:"TrailRed" },
+      { id:"campfire_skin", label:"Campfire Skin", price:200, grant:"CampfireSkin" }
+    ],
+    MILESTONES: { 10:"TrailRed", 25:"SpeedBoost", 50:"CampfireSkin", 99:"Champion" }
+  };
+
+  // ---------- STATE & PERSISTENCE ----------
+  const STORAGE_KEY = "cb_99nights_web_v1";
+  const defaultState = {
+    coins: CONFIG.STARTING_COINS,
+    owned: {},
+    lastDailyUTC: null,
+    nightsSurvived: 0,
+    nightNumber: 0
+  };
+  let state = loadState();
+
+  function loadState(){
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if(!raw) return {...defaultState};
+      return Object.assign({}, defaultState, JSON.parse(raw));
+    } catch(e){ console.warn("load error", e); return {...defaultState}; }
+  }
+  function saveState(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+
+  // ---------- UI refs ----------
+  const coinDisplay = document.getElementById("coinDisplay");
+  const nightDisplay = document.getElementById("nightDisplay");
+  const nightsTag = document.getElementById("nightsSurvivedTag");
+  const shopBtn = document.getElementById("shopBtn");
+  const dailyBtn = document.getElementById("dailyBtn");
+  const sleepBtn = document.getElementById("sleepBtn");
+  const shopModal = document.getElementById("shopModal");
+  const shopItems = document.getElementById("shopItems");
+  const closeShop = document.getElementById("closeShop");
+  const notifArea = document.getElementById("notifArea");
+  const playArea = document.getElementById("playArea");
+  const nightOverlay = document.getElementById("nightOverlay");
+  const cycleBar = document.getElementById("cycleBar");
+  const campfireEl = document.getElementById("campfire");
+
+  // play area size
+  function areaRect(){ return playArea.getBoundingClientRect(); }
+
+  // ---------- Currency helpers ----------
+  function setCoins(n){ state.coins = Math.max(0, Math.floor(n)); saveState(); updateHUD(); }
+  function changeCoins(delta){ setCoins(state.coins + delta); }
+  function canAfford(price){ return state.coins >= price; }
+
+  // ---------- HUD ----------
+  function updateHUD(){
+    coinDisplay.textContent = `${CONFIG.CURRENCY_NAME}: ${state.coins}`;
+    nightDisplay.textContent = `Night: ${state.nightNumber}`;
+    nightsTag.textContent = `Survived: ${state.nightsSurvived}`;
+  }
+
+  // ---------- Notifications ----------
+  function notify(msg, ok=true, ttl=2500){
+    const t = document.createElement("div");
+    t.className = "toast";
+    t.style.borderLeft = ok ? "4px solid #27ae60" : "4px solid #ff6b6b";
+    t.textContent = msg;
+    notifArea.appendChild(t);
+    setTimeout(()=> {
+      t.style.transition = "transform 0.35s, opacity 0.35s";
+      t.style.transform = "translateX(60px)";
+      t.style.opacity = 0;
+      setTimeout(()=> t.remove(), 400);
+    }, ttl);
+  }
+
+  // ---------- Shop ----------
+  function openShop(){
+    renderShop();
+    shopModal.style.display = "block";
+  }
+  function closeShopFn(){ shopModal.style.display = "none"; }
+  function renderShop(){
+    shopItems.innerHTML = "";
+    CONFIG.SHOP.forEach(item=>{
+      const row = document.createElement("div");
+      row.className = "shop-item";
+      const left = document.createElement("div");
+      left.innerHTML = `<strong>${item.label}</strong><div style="font-size:12px;color:#bbb">${item.price} ${CONFIG.CURRENCY_NAME}</div>`;
+      const right = document.createElement("div");
+      const buy = document.createElement("button");
+      buy.className = "btn";
+      buy.textContent = state.owned[item.grant] ? "Owned" : "Buy";
+      buy.disabled = !!state.owned[item.grant];
+      buy.onclick = ()=> {
+        if(!canAfford(item.price)) { notify("Not enough coins", false); return; }
+        changeCoins(-item.price);
+        state.owned[item.grant] = true;
+        saveState();
+        applyGrant(item.grant);
+        notify(`Purchased ${item.label}`, true);
+        renderShop();
+      };
+      right.appendChild(buy);
+      row.appendChild(left); row.appendChild(right);
+      shopItems.appendChild(row);
+    });
+  }
+
+  // ---------- Daily reward ----------
+  function claimDaily(){
+    const now = Date.now();
+    if(state.lastDailyUTC){
+      const hours = (now - state.lastDailyUTC)/(1000*60*60);
+      if(hours < CONFIG.DAILY_COOLDOWN_HOURS){
+        const rem = Math.ceil(CONFIG.DAILY_COOLDOWN_HOURS - hours);
+        notify(`Come back in ${rem} hour(s)`, false);
+        return;
+      }
+    }
+    changeCoins(CONFIG.DAILY_AMOUNT);
+    state.lastDailyUTC = now;
+    saveState();
+    notify(`Daily claimed: +${CONFIG.DAILY_AMOUNT} ${CONFIG.CURRENCY_NAME}`, true);
+  }
+
+  // ---------- Grants (visuals / simple effects) ----------
+  function applyGrant(tag){
+    if(tag === "TrailRed"){
+      spawnTrailEffect();
+    } else if(tag === "SpeedBoost"){
+      notify("Speed Boost granted (cosmetic here).", true);
+    } else if(tag === "CampfireSkin"){
+      const label = document.createElement("span");
+      label.className = "campfire-skin";
+      label.textContent = "Campfire Skin";
+      document.querySelector(".hud .panel")?.appendChild(label);
+      notify("Campfire Skin equipped!", true);
+    } else if(tag === "Champion"){
+      notify("Champion of 99 Nights! Big reward.", true);
+    }
+  }
+
+  function spawnTrailEffect(){
+    // spawn a few floating red dots that fade
+    for(let i=0;i<18;i++){
+      setTimeout(()=> {
+        const dot = document.createElement("div");
+        dot.className = "trail";
+        const r = Math.random();
+        dot.style.left = (10 + r*80) + "%";
+        dot.style.top = (30 + Math.random()*60) + "%";
+        document.getElementById("playArea").appendChild(dot);
+        setTimeout(()=> dot.remove(), 2200 + Math.random()*1200);
+      }, i*60);
+    }
+  }
+
+  // ---------- Coin spawning ----------
+  let coinPool = [];
+  function spawnCoinOnce(){
+    const rect = areaRect();
+    const pad = 40;
+    const x = Math.random()*(rect.width - pad*2) + pad;
+    const y = Math.random()*(rect.height - pad*2) + pad;
+    const coin = document.createElement("div");
+    coin.className = "coin";
+    coin.style.left = x + "px";
+    coin.style.top = y + "px";
+    coin.textContent = CONFIG.COIN_SPAWN.value;
+    coin.onclick = (e)=>{
+      e.stopPropagation();
+      changeCoins(CONFIG.COIN_SPAWN.value);
+      coin.remove();
+      const idx = coinPool.indexOf(coin);
+      if(idx>=0) coinPool.splice(idx,1);
+    };
+    playArea.appendChild(coin);
+    coinPool.push(coin);
+    setTimeout(()=> { if(coin.parentElement) { coin.remove(); const idx=coinPool.indexOf(coin); if(idx>=0) coinPool.splice(idx,1); } }, CONFIG.COIN_SPAWN.lifetime*1000);
+  }
+
+  function coinSpawnerLoop(){
+    if(!CONFIG.COIN_SPAWN.enabled) return;
+    setInterval(()=> {
+      if(coinPool.length < CONFIG.COIN_SPAWN.maxCoins){
+        spawnCoinOnce();
+      }
+    }, (CONFIG.COIN_SPAWN.minInterval + Math.random()*(CONFIG.COIN_SPAWN.maxInterval-CONFIG.COIN_SPAWN.minInterval))*1000);
+  }
+
+  // ---------- Day/Night cycle ----------
+  let cycleStart = performance.now();
+  const cycleLength = CONFIG.DAY_LENGTH_SECONDS * 1000;
+  const nightLength = cycleLength * CONFIG.NIGHT_FRACTION;
+  const dayLength = cycleLength - nightLength;
+  let prevIsNight = false;
+
+  function tickCycle(){
+    const elapsed = (performance.now() - cycleStart) % cycleLength;
+    const isNight = elapsed >= dayLength;
+    const progress = (elapsed / cycleLength) * 100;
+    cycleBar.style.width = progress + "%";
+
+    // overlay opacity based on whether night
+    if(isNight){
+      nightOverlay.style.opacity = 1;
+    } else {
+      nightOverlay.style.opacity = 0;
+    }
+
+    // transitions
+    if(isNight && !prevIsNight){
+      // night began
+      state.nightNumber++;
+      notify(`Night ${state.nightNumber} begins...`, true, 1800);
+    }
+    if(!isNight && prevIsNight){
+      // day began -> count survivors (here: the player is considered alive)
+      state.nightsSurvived = Math.min(99, state.nightsSurvived + 1);
+      const reward = 30 + Math.floor(state.nightsSurvived/3);
+      changeCoins(reward);
+      notify(`You survived the night! +${reward} ${CONFIG.CURRENCY_NAME}`, true, 2200);
+      // check milestones
+      if(CONFIG.MILESTONES[state.nightsSurvived]){
+        const grant = CONFIG.MILESTONES[state.nightsSurvived];
+        if(grant === "Champion"){
+          changeCoins(1000);
+          notify("Champion of 99 Nights! +1000 Coins", true, 3200);
+        } else {
+          state.owned[grant] = true;
+          applyGrant(grant);
+          notify(`Milestone reward unlocked: ${grant}`, true, 2600);
+        }
+      }
+      saveState();
+    }
+
+    prevIsNight = isNight;
+    // visual background color
+    document.body.style.background = isNight ? "var(--bg-night)" : "var(--bg-day)";
+    updateHUD();
+    requestAnimationFrame(tickCycle);
+  }
+
+  // allow sleeping: if player "near campfire" then advance cycle to near dawn
+  function sleepAtCampfire(){
+    // find player's "position" = center of screen; campfire position from element
+    const rect = areaRect();
+    const campRect = campfireEl.getBoundingClientRect();
+    const px = rect.left + rect.width/2, py = rect.top + rect.height/2;
+    const cx = campRect.left + campRect.width/2, cy = campRect.top + campRect.height/2;
+    const dist = Math.hypot(px-cx, py-cy);
+    if(dist > CONFIG.CAMPFIRE_RADIUS) {
+      notify("You must be at the campfire to sleep.", false);
+      return;
+    }
+    // only allow sleeping during night
+    const elapsed = (performance.now() - cycleStart) % cycleLength;
+    const isNight = elapsed >= dayLength;
+    if(!isNight) { notify("You can only sleep at night.", false); return; }
+    // compute new elapsed to move toward dawn
+    const newElapsed = dayLength + nightLength * 0.95;
+    cycleStart = performance.now() - newElapsed;
+    notify("You sleep peacefully; night moves toward dawn.", true, 1700);
+  }
+
+  // ---------- Init ----------
+  function init(){
+    // place campfire center in play area
+    const rect = areaRect();
+    const camp = campfireEl;
+    camp.style.left = (rect.left + rect.width/2 - rect.left - camp.offsetWidth/2) + "px";
+    camp.style.top = (rect.top + rect.height/2 - rect.top - camp.offsetHeight/2) + "px";
+
+    // events
+    shopBtn.onclick = openShop;
+    closeShop.onclick = closeShopFn;
+    dailyBtn.onclick = claimDaily;
+    sleepBtn.onclick = sleepAtCampfire;
+    document.addEventListener("visibilitychange", ()=> saveState());
+
+    // spawn start coins quickly
+    for(let i=0;i<6;i++){ setTimeout(spawnCoinOnce, i*250); }
+    coinSpawnerLoop();
+    requestAnimationFrame(tickCycle);
+    updateHUD();
+
+    // show owned grants UI
+    Object.keys(state.owned).forEach(k => { if(state.owned[k]) applyGrant(k); });
+  }
+
+  // ---------- resize handler (reposition campfire) ----------
+  window.addEventListener("resize", ()=> {
+    const rect = areaRect();
+    campfireEl.style.left = (rect.width/2 - campfireEl.offsetWidth/2) + "px";
+    campfireEl.style.top = (rect.height/2 - campfireEl.offsetHeight/2) + "px";
+  });
+
+  // Kick it off
+  init();
+
+  // expose for debugging (in console)
+  window.CB99 = { state, saveState, loadState, spawnCoinOnce, changeCoins };
+
+})();
+</script>
+</body>
+</html>
